@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Quiztoric: History Quiz Game</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#07122a;--card:#07192a;--accent:#7dd3fc;--gold:#ffcc00;--muted:#94a3b8}
+    html,body{height:100%;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--bg);font-family:'Fredoka One',cursive;color:#fff;}
+
+    h1.app-title{font-size:50px;text-align:center;margin:20px 0 10px;color:var(--gold);text-shadow:0 6px 24px rgba(0,0,0,0.6);}
+    p.subtitle{text-align:center;font-size:18px;color:var(--muted);margin:0 0 20px;}
+
+    .app{width:980px;max-width:96vw;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:20px;box-shadow:0 8px 30px rgba(2,6,23,0.6);display:flex;flex-direction:column;align-items:center;}
+
+    p.lead{margin:0 0 12px;color:var(--muted);font-size:13px;text-align:center;}
+
+    #eventTitle{font-size:24px;margin-top:6px;text-align:center;}
+    #eventSubtitle{font-size:16px;margin-top:2px;text-align:center;color:var(--muted);}
+
+    #timeline{position:relative;margin:22px auto;width:100%;height:110px;background:#0f2a58;border-radius:12px;padding:12px;box-sizing:border-box}
+    .tick{position:absolute;width:2px;background:rgba(255,255,255,0.12);top:22px;height:60px;transform:translateX(-50%)}
+    .tick-label{position:absolute;bottom:6px;font-size:13px;color:var(--muted);transform:translateX(-50%)}
+
+    .marker{position:absolute;bottom:18px;width:20px;height:20px;border-radius:50%;transform:translateX(-50%);box-shadow:0 8px 18px rgba(2,6,23,0.6)}
+    .marker.user{background:var(--accent)}
+    .marker.correct{background:var(--gold)}
+    .marker-label{position:absolute;bottom:54px;transform:translateX(-50%);padding:6px 8px;border-radius:8px;background:rgba(2,6,23,0.8);font-size:13px}
+
+    .controls{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+    button{background:var(--gold);color:#000;padding:10px 14px;border-radius:10px;border:0;font-weight:700;cursor:pointer}
+    button:disabled{opacity:0.5;cursor:not-allowed}
+
+    #feedback{margin-top:10px;text-align:center;color:var(--muted)}
+
+    #score-container{position:fixed;bottom:20px;width:100%;text-align:center;font-size:60px;font-weight:bold;color:var(--gold);text-shadow:0 4px 12px rgba(0,0,0,0.5);}
+
+    #arrows{margin-top:10px;width:100%;display:flex;justify-content:flex-end;gap:5px;}
+  </style>
+</head>
+<body>
+  <h1 class="app-title">Quiztoric: History Quiz Game</h1>
+  <p class="subtitle" id="eventSubtitle">—</p>
+
+  <div class="app">
+    <div id="eventTitle">—</div>
+    <div id="timeline" aria-label="timeline"></div>
+    <div id="arrows">
+      <button id="leftArrow">←</button>
+      <button id="rightArrow">→</button>
+    </div>
+    <p class="lead">Click the timeline to place your guess. Press <strong>Submit</strong> to evaluate, then <strong>Next</strong> to continue.</p>
+    <div class="controls">
+      <button id="submitBtn">Submit</button>
+      <button id="nextBtn">Next</button>
+      <button id="shuffleBtn">Shuffle</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div id="feedback"></div>
+  </div>
+
+  <div id="score-container">Score: <span id="score">0</span></div>
+
+  <script>
+    const TICK_YEARS = [1200, 1400, 1600, 1800, 2000];
+
+    const EVENTS = [
+      {title: 'Fall of Constantinople', year: 1453, subtitle:'End of Byzantine Empire'},
+      {title: 'Columbus reaches the Americas', year: 1492, subtitle:'Discovery of New World'},
+      {title: 'Protestant Reformation (Luther)', year: 1517, subtitle:'Religious revolution'},
+      {title: 'Spanish Armada defeated', year: 1588, subtitle:'England defends against Spain'},
+      {title: 'English Civil War begins', year: 1642, subtitle:'Royalists vs Parliamentarians'},
+      {title: 'American Declaration of Independence', year: 1776, subtitle:'USA becomes independent'},
+      {title: 'French Revolution begins', year: 1789, subtitle:'Overthrow of monarchy'},
+      {title: 'Haitian Revolution begins', year: 1791, subtitle:'Slave uprising in Haiti'},
+      {title: 'Napoleon crowned Emperor', year: 1804, subtitle:'Napoleonic era starts'},
+      {title: 'Brazil Independence', year: 1822, subtitle:'Brazil separates from Portugal'},
+      {title: 'American Civil War begins', year: 1861, subtitle:'Union vs Confederacy'},
+      {title: 'Franco-Prussian War', year: 1870, subtitle:'Germany unifies'},
+      {title: 'Industrial Revolution peak (approx)', year: 1880, subtitle:'Industrial expansion'},
+      {title: 'World War I begins', year: 1914, subtitle:'Global conflict starts'},
+      {title: 'Russian Revolution', year: 1917, subtitle:'Tsar overthrown'},
+      {title: 'World War II begins', year: 1939, subtitle:'Another global war'},
+      {title: 'Hiroshima bombing', year: 1945, subtitle:'Atomic bomb used'},
+      {title: 'Moon Landing', year: 1969, subtitle:'First humans on the moon'},
+      {title: 'Fall of the Berlin Wall', year: 1989, subtitle:'End of Cold War division'}
+    ];
+
+    let pool=[], currentIndex=0, score=0, guess=null, evaluated=false;
+    const timelineMin = 1200, timelineMax = 2000;
+
+    const timeline = document.getElementById('timeline');
+    const eventTitle = document.getElementById('eventTitle');
+    const eventSubtitle = document.getElementById('eventSubtitle');
+    const scoreEl = document.getElementById('score');
+    const feedback = document.getElementById('feedback');
+
+    const submitBtn = document.getElementById('submitBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const leftArrow = document.getElementById('leftArrow');
+    const rightArrow = document.getElementById('rightArrow');
+
+    function initGame(){
+      pool = shuffle(EVENTS.slice()).slice(0,20);
+      currentIndex=0; score=0; evaluated=false; guess=null; feedback.textContent='';
+      scoreEl.textContent=score;
+      renderTicks(); renderCurrent();
+    }
+
+    function renderTicks(){
+      timeline.querySelectorAll('.tick,.tick-label,.marker,.marker-label').forEach(n=>n.remove());
+      const width = timeline.clientWidth;
+      TICK_YEARS.forEach(year=>{
+        const pct=(year-timelineMin)/(timelineMax-timelineMin);
+        const leftPx=pct*width;
+        const tick=document.createElement('div'); tick.className='tick'; tick.style.left=leftPx+'px';
+        const lbl=document.createElement('div'); lbl.className='tick-label'; lbl.style.left=leftPx+'px'; lbl.textContent=year;
+        timeline.appendChild(tick); timeline.appendChild(lbl);
+      });
+    }
+
+    function placeUserMarkerAtPixel(x, year){
+      timeline.querySelectorAll('.marker.user,.marker-label.user').forEach(n=>n.remove());
+      const m=document.createElement('div'); m.className='marker user'; m.style.left=x+'px';
+      const lbl=document.createElement('div'); lbl.className='marker-label user'; lbl.style.left=x+'px'; lbl.textContent=year;
+      timeline.appendChild(m); timeline.appendChild(lbl);
+      guess=year; evaluated=false; feedback.textContent='';
+    }
+
+    timeline.addEventListener('click', ev=>{
+      const rect=timeline.getBoundingClientRect();
+      const x=ev.clientX-rect.left;
+      const pct=Math.max(0, Math.min(1, x/rect.width));
+      const year=Math.round(timelineMin + pct*(timelineMax-timelineMin));
+      placeUserMarkerAtPixel(x, year);
+    });
+
+    function renderCurrent(){
+      timeline.querySelectorAll('.marker.correct,.marker-label.correct').forEach(n=>n.remove());
+      const evt = pool[currentIndex];
+      eventTitle.textContent = evt.title;
+      eventSubtitle.textContent = evt.subtitle;
+      guess=null; evaluated=false; feedback.textContent='';
+    }
+
+    function evaluate(){
+      if(evaluated){feedback.textContent='Already evaluated this round.'; return;}
+      if(guess===null){feedback.textContent='Place a guess first.'; return;}
+      const correct=pool[currentIndex].year;
+      const dist=Math.abs(guess-correct);
+      let roundScore=0;
+      if(dist<150){ roundScore = Math.round((149 - dist)/148 * 99 + 1); }
+      score+=roundScore; scoreEl.textContent=score;
+      const pctCorrect=(correct-timelineMin)/(timelineMax-timelineMin);
+      const leftPx=pctCorrect*timeline.clientWidth;
+      const cm=document.createElement('div'); cm.className='marker correct'; cm.style.left=leftPx+'px';
+      const cl=document.createElement('div'); cl.className='marker-label correct'; cl.style.left=leftPx+'px'; cl.textContent=correct;
+      timeline.appendChild(cm); timeline.appendChild(cl);
+      feedback.textContent=`You were off by ${dist} years — +${roundScore} pts`;
+      evaluated=true;
+    }
+
+    function next(){
+      if(!evaluated){feedback.textContent='Please Submit before going to the next round.'; return;}
+      timeline.querySelectorAll('.marker,.marker-label').forEach(n=>n.remove());
+      if(currentIndex<pool.length-1){currentIndex++; renderCurrent();}
+      else{feedback.textContent=`Game finished! Final score: ${score}`;}
+    }
+
+    leftArrow.addEventListener('click', ()=>{if(guess!==null){guess--; placeUserMarkerAtPixel((guess-timelineMin)/(timelineMax-timelineMin)*timeline.clientWidth, guess);}});
+    rightArrow.addEventListener('click', ()=>{if(guess!==null){guess++; placeUserMarkerAtPixel((guess-timelineMin)/(timelineMax-timelineMin)*timeline.clientWidth, guess);}});
+
+    submitBtn.addEventListener('click',evaluate);
+    nextBtn.addEventListener('click',next);
+    shuffleBtn.addEventListener('click',initGame);
+    resetBtn.addEventListener('click',initGame);
+
+    function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr;}
+    window.addEventListener('resize',()=>{renderTicks();});
+    initGame();
+  </script>
+</body>
+</html>
